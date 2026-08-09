@@ -7,6 +7,8 @@ import org.jdbi.v3.core.Jdbi;
 import org.jdbi.v3.core.Handle;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -33,6 +35,8 @@ public class RealityCheckRepository {
                         s.setElapsedSeconds(rs.getLong("elapsed_seconds"));
                         s.setNetAmountMinor(rs.getLong("net_amount_minor"));
                         s.setAcknowledged(rs.getBoolean("acknowledged"));
+                        Timestamp acknowledgedAtTimestamp = rs.getTimestamp("acknowledged_at");
+                        s.setAcknowledgedAt(acknowledgedAtTimestamp == null ? null : acknowledgedAtTimestamp.toInstant());
                         s.setNextCheckAt(rs.getLong("next_check_at"));
                         return s;
                     })
@@ -49,14 +53,12 @@ public class RealityCheckRepository {
     }
 
     public void insertSession(RealityCheckSession s) {
-        Handle handle = null;
-        try {
-            handle = jdbi.open();
+        try (Handle handle = jdbi.open()) {
             handle.createUpdate("INSERT INTO reality_check_session " +
                             "(player_id, franchise_id, status, interval_minutes, started_at, last_prompt_at, " +
-                            " elapsed_seconds, net_amount_minor, acknowledged, next_check_at) " +
+                            " elapsed_seconds, net_amount_minor, acknowledged, acknowledged_at, next_check_at) " +
                             "VALUES (:playerId, :franchiseId, :status, :intervalMinutes, :startedAt, :lastPromptAt, " +
-                            " :elapsedSeconds, :netAmountMinor, :acknowledged, :nextCheckAt)")
+                            " :elapsedSeconds, :netAmountMinor, :acknowledged, :acknowledgedAt, :nextCheckAt)")
                     .bind("playerId", s.getPlayerId())
                     .bind("franchiseId", s.getFranchiseId())
                     .bind("status", s.getStatus())
@@ -66,27 +68,29 @@ public class RealityCheckRepository {
                     .bind("elapsedSeconds", s.getElapsedSeconds())
                     .bind("netAmountMinor", s.getNetAmountMinor())
                     .bind("acknowledged", s.isAcknowledged())
+                    .bind("acknowledgedAt", s.getAcknowledgedAt() == null ? null : Timestamp.from(s.getAcknowledgedAt()))
                     .bind("nextCheckAt", s.getNextCheckAt())
                     .execute();
-        } finally {
-            handle.close();
         }
     }
 
     public void updateSession(RealityCheckSession s) {
-        jdbi.open().createUpdate("UPDATE reality_check_session SET status = :status, interval_minutes = :intervalMinutes, " +
-                        "last_prompt_at = :lastPromptAt, elapsed_seconds = :elapsedSeconds, " +
-                        "net_amount_minor = :netAmountMinor, acknowledged = :acknowledged, next_check_at = :nextCheckAt " +
-                        "WHERE id = :id")
-                .bind("status", s.getStatus())
-                .bind("intervalMinutes", s.getIntervalMinutes())
-                .bind("lastPromptAt", s.getLastPromptAt())
-                .bind("elapsedSeconds", s.getElapsedSeconds())
-                .bind("netAmountMinor", s.getNetAmountMinor())
-                .bind("acknowledged", s.isAcknowledged())
-                .bind("nextCheckAt", s.getNextCheckAt())
-                .bind("id", s.getId())
-                .execute();
+        try (Handle handle = jdbi.open()) {
+            handle.createUpdate("UPDATE reality_check_session SET status = :status, interval_minutes = :intervalMinutes, " +
+                            "last_prompt_at = :lastPromptAt, elapsed_seconds = :elapsedSeconds, " +
+                            "net_amount_minor = :netAmountMinor, acknowledged = :acknowledged, acknowledged_at = :acknowledgedAt, next_check_at = :nextCheckAt " +
+                            "WHERE id = :id")
+                    .bind("status", s.getStatus())
+                    .bind("intervalMinutes", s.getIntervalMinutes())
+                    .bind("lastPromptAt", s.getLastPromptAt())
+                    .bind("elapsedSeconds", s.getElapsedSeconds())
+                    .bind("netAmountMinor", s.getNetAmountMinor())
+                    .bind("acknowledged", s.isAcknowledged())
+                    .bind("acknowledgedAt", s.getAcknowledgedAt() == null ? null : Timestamp.from(s.getAcknowledgedAt()))
+                    .bind("nextCheckAt", s.getNextCheckAt())
+                    .bind("id", s.getId())
+                    .execute();
+        }
     }
 
     public PlayerRecord findPlayerFull(long playerId) {

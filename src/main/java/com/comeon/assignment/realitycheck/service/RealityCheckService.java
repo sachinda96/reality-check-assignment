@@ -72,6 +72,7 @@ public class RealityCheckService {
             throw new RealityCheckException("NO_ACTIVE_CHECK");
         }
         s.setAcknowledged(true);
+        s.setAcknowledgedAt(Instant.now());
         repository.updateSession(s);
         cache.put(playerId, s);
         return s;

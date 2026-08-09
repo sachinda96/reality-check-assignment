@@ -1,5 +1,6 @@
 package com.comeon.assignment.realitycheck.model;
 
+import java.time.Instant;
 import lombok.Data;
 
 @Data
@@ -14,5 +15,6 @@ public class RealityCheckSession {
     private long elapsedSeconds;
     private long netAmountMinor;
     private boolean acknowledged;
+    private Instant acknowledgedAt;
     private long nextCheckAt;
 }
