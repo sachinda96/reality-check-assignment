@@ -6,6 +6,14 @@ import com.comeon.assignment.realitycheck.model.RealityCheckSession;
 import com.comeon.assignment.realitycheck.model.RealityCheckSessionResponse;
 import com.comeon.assignment.realitycheck.model.RestResponse;
 import com.comeon.assignment.realitycheck.service.RealityCheckService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,21 +26,38 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
+@Tag(name = "Reality Check", description = "Endpoints for reality check session management")
 @RestController
 @Slf4j
 @RequiredArgsConstructor
 public class RealityCheckController {
     private final RealityCheckService service;
 
+    @Operation(summary = "Get reality check status", description = "Retrieve the current reality check status for a player.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Status returned successfully", content = @Content(mediaType = "application/json", schema = @Schema(type = "string", example = "ACTIVE"))),
+            @ApiResponse(responseCode = "400", description = "Invalid player ID", content = @Content(mediaType = "application/json", schema = @Schema(implementation = RestResponse.class))),
+            @ApiResponse(responseCode = "404", description = "Player or active check not found", content = @Content(mediaType = "application/json", schema = @Schema(implementation = RestResponse.class))),
+            @ApiResponse(responseCode = "500", description = "Unexpected server error", content = @Content(mediaType = "application/json", schema = @Schema(implementation = RestResponse.class)))
+    })
     @GetMapping("/realitycheck/getStatus/{playerId}")
     @ResponseBody
-    public String getStatus(@PathVariable long playerId) {
+    public String getStatus(@Parameter(description = "Player ID", required = true) @PathVariable long playerId) {
         return service.getStatus(playerId);
     }
 
+    @Operation(summary = "Get or start a reality check", description = "Return the active reality check for a player, or start a new one if none exists.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Reality check status returned", content = @Content(mediaType = "application/json", schema = @Schema(implementation = RestResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Invalid request parameters", content = @Content(mediaType = "application/json", schema = @Schema(implementation = RestResponse.class))),
+            @ApiResponse(responseCode = "404", description = "Player not found or active check not available", content = @Content(mediaType = "application/json", schema = @Schema(implementation = RestResponse.class))),
+            @ApiResponse(responseCode = "500", description = "Unexpected server error", content = @Content(mediaType = "application/json", schema = @Schema(implementation = RestResponse.class)))
+    })
     @GetMapping("/realitycheck/getOrStartCheck/{playerId}/{intervalMinutes}")
     @ResponseBody
-    public RestResponse getOrStartCheck(@PathVariable long playerId, @PathVariable int intervalMinutes) {
+    public RestResponse getOrStartCheck(
+            @Parameter(description = "Player ID", required = true) @PathVariable long playerId,
+            @Parameter(description = "Reality check interval in minutes", required = true) @PathVariable int intervalMinutes) {
         try {
             PlayerRecord p = service.findPlayer(playerId);
             if (p == null) {
@@ -72,9 +97,16 @@ public class RealityCheckController {
         }
     }
 
+    @Operation(summary = "Acknowledge a reality check", description = "Mark the player's active reality check as acknowledged and return the updated session details.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Reality check acknowledged successfully", content = @Content(mediaType = "application/json", schema = @Schema(implementation = RestResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Invalid player ID", content = @Content(mediaType = "application/json", schema = @Schema(implementation = RestResponse.class))),
+            @ApiResponse(responseCode = "404", description = "No active reality check found for player", content = @Content(mediaType = "application/json", schema = @Schema(implementation = RestResponse.class))),
+            @ApiResponse(responseCode = "500", description = "Unexpected server error", content = @Content(mediaType = "application/json", schema = @Schema(implementation = RestResponse.class)))
+    })
     @PostMapping("/realitycheck/acknowledge/{playerId}")
     @ResponseBody
-    public RestResponse acknowledge(@PathVariable long playerId) {
+    public RestResponse acknowledge(@Parameter(description = "Player ID", required = true) @PathVariable long playerId) {
         try {
             RealityCheckSession s = service.acknowledge(playerId);
             PlayerRecord p = service.findPlayer(playerId);
