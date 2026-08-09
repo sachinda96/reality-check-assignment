@@ -3,7 +3,6 @@ package com.comeon.assignment.realitycheck.service;
 import com.comeon.assignment.realitycheck.exception.RealityCheckException;
 import com.comeon.assignment.realitycheck.model.PlayerRecord;
 import com.comeon.assignment.realitycheck.model.RealityCheckSession;
-import com.comeon.assignment.realitycheck.model.RestResponse;
 import com.comeon.assignment.realitycheck.repository.RealityCheckRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -11,9 +10,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 @Slf4j
@@ -23,59 +20,56 @@ public class RealityCheckService {
 
     private final RealityCheckRepository repository;
 
-    private final Map<Long, RealityCheckSession> cache = new ConcurrentHashMap<>();
+    public String getStatus(long playerId) throws RealityCheckException {
+        RealityCheckSession session = repository.findByPlayerAndStatus(playerId, ACTIVE)
+                .orElseThrow(() -> new RealityCheckException("NO_ACTIVE_CHECK"));
 
-    public String getStatus(long playerId) {
-        RealityCheckSession s = cache.get(playerId);
-        if (s == null) {
-            s = repository.findByPlayerAndStatus(playerId, ACTIVE).orElse(null);
-        }
-        if (s == null) {
-            log.error("No active reality check found for player {}", playerId);
-            return null;
-        }
-        cache.put(playerId, s);
-        return s.getStatus();
+        return session.getStatus();
     }
 
     public PlayerRecord findPlayer(long playerId) {
         return repository.findPlayerFull(playerId);
     }
 
-    public void insertSession(RealityCheckSession s) {
-        repository.insertSession(s);
+    public RealityCheckSession createActiveSession(long playerId, long franchiseId, int intervalMinutes) {
+        long now = Instant.now().getEpochSecond();
+        RealityCheckSession session = new RealityCheckSession();
+        session.setPlayerId(playerId);
+        session.setFranchiseId(franchiseId);
+        session.setStatus(ACTIVE);
+        session.setIntervalMinutes(intervalMinutes);
+        session.setStartedAt(now);
+        session.setLastPromptAt(now);
+        session.setElapsedSeconds(0);
+        session.setNetAmountMinor(0);
+        session.setAcknowledged(false);
+        session.setNextCheckAt(now + (long) intervalMinutes * 60);
+        repository.insertSession(session);
+        return repository.findByPlayerAndStatus(playerId, ACTIVE).orElse(session);
     }
 
-    public RestResponse updateSession(long playerId, int intervalMinutes) {
-        RealityCheckSession s = cache.get(playerId);
-        if (s == null) {
-            s = repository.findByPlayerAndStatus(playerId, ACTIVE).orElse(null);
-        }
-        if (s == null) {
-            return new RestResponse("NO_ACTIVE_CHECK", null);
-        }
+    public RealityCheckSession getOrCreateActiveSession(long playerId, long franchiseId, int intervalMinutes) {
+        return repository.findByPlayerAndStatus(playerId, ACTIVE)
+                .orElseGet(() -> createActiveSession(playerId, franchiseId, intervalMinutes));
+    }
 
-        handle(s, intervalMinutes);
-        repository.updateSession(s);
+    public RealityCheckSession updateSession(long playerId, int intervalMinutes) throws RealityCheckException {
+        RealityCheckSession session = repository.findByPlayerAndStatus(playerId, ACTIVE)
+                .orElseThrow(() -> new RealityCheckException("NO_ACTIVE_CHECK"));
 
-        RealityCheckSession x = repository.findByPlayerAndStatus(playerId, ACTIVE).orElse(null);
-        cache.put(playerId, x);
-        return new RestResponse(x);
+        applyIntervalUpdate(session, intervalMinutes);
+        repository.updateSession(session);
+        return session;
     }
 
     public RealityCheckSession acknowledge(long playerId) throws RealityCheckException {
-        RealityCheckSession s = cache.get(playerId);
-        if (s == null) {
-            s = repository.findByPlayerAndStatus(playerId, ACTIVE).orElse(null);
-        }
-        if (s == null) {
-            throw new RealityCheckException("NO_ACTIVE_CHECK");
-        }
-        s.setAcknowledged(true);
-        s.setAcknowledgedAt(Instant.now());
-        repository.updateSession(s);
-        cache.put(playerId, s);
-        return s;
+        RealityCheckSession session = repository.findByPlayerAndStatus(playerId, ACTIVE)
+                .orElseThrow(() -> new RealityCheckException("NO_ACTIVE_CHECK"));
+
+        session.setAcknowledged(true);
+        session.setAcknowledgedAt(Instant.now());
+        repository.updateSession(session);
+        return session;
     }
 
     public List<Long> activePlayerIds() {
@@ -83,40 +77,38 @@ public class RealityCheckService {
     }
 
     public Optional<RealityCheckSession> refresh(long playerId) {
-        RealityCheckSession s = repository.findByPlayerAndStatus(playerId, ACTIVE).orElse(null);
-        if (s == null) {
+        Optional<RealityCheckSession> maybeSession = repository.findByPlayerAndStatus(playerId, ACTIVE);
+        if (maybeSession.isEmpty()) {
             return Optional.empty();
         }
+
+        RealityCheckSession session = maybeSession.get();
         long now = Instant.now().getEpochSecond();
-        s.setElapsedSeconds(now - s.getStartedAt());
-        boolean promptDue = now >= s.getNextCheckAt();
+        session.setElapsedSeconds(now - session.getStartedAt());
+
+        boolean promptDue = now >= session.getNextCheckAt();
         if (promptDue) {
-            s.setAcknowledged(false);
-            s.setLastPromptAt(now);
-            s.setNextCheckAt(now + (long) s.getIntervalMinutes() * 60);
+            session.setAcknowledged(false);
+            session.setLastPromptAt(now);
+            session.setNextCheckAt(now + (long) session.getIntervalMinutes() * 60);
+            repository.updateSession(session);
         }
-        repository.updateSession(s);
-        cache.put(playerId, s);
-        return promptDue ? Optional.of(s) : Optional.empty();
+
+        return promptDue ? Optional.of(session) : Optional.empty();
     }
 
     public RealityCheckSession getActiveSession(long playerId) {
-        RealityCheckSession s = cache.get(playerId);
-        if (s == null) {
-            s = repository.findByPlayerAndStatus(playerId, ACTIVE).orElse(null);
-        }
-        return s;
+        return repository.findByPlayerAndStatus(playerId, ACTIVE).orElse(null);
     }
 
-    private void handle(RealityCheckSession s, int intervalMinutes) {
+    private void applyIntervalUpdate(RealityCheckSession session, int intervalMinutes) {
         long now = Instant.now().getEpochSecond();
-        long x = now - s.getStartedAt();
-        s.setElapsedSeconds(x);
-        s.setIntervalMinutes(intervalMinutes);
-        if (now >= s.getNextCheckAt()) {
-            s.setAcknowledged(false);
-            s.setLastPromptAt(now);
-            s.setNextCheckAt(now + (long) intervalMinutes * 60);
+        session.setElapsedSeconds(now - session.getStartedAt());
+        session.setIntervalMinutes(intervalMinutes);
+        if (now >= session.getNextCheckAt()) {
+            session.setAcknowledged(false);
+            session.setLastPromptAt(now);
+            session.setNextCheckAt(now + (long) intervalMinutes * 60);
         }
     }
 }

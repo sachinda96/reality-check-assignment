@@ -9,19 +9,19 @@ import java.io.Serializable;
 @Data
 @NoArgsConstructor
 @Schema(description = "Standard API response wrapper.")
-public class RestResponse implements Serializable {
+public class RestResponse<T> implements Serializable {
 
     @Schema(description = "Payload returned by the endpoint.")
-    private Object data;
+    private T data;
 
     @Schema(description = "Error code or message, if the request failed.", example = "NO_ACTIVE_CHECK")
     private String error;
 
-    public RestResponse(Object data) {
+    public RestResponse(T data) {
         this.data = data;
     }
 
-    public RestResponse(String error, Object data) {
+    public RestResponse(String error, T data) {
         this.error = error;
         this.data = data;
     }

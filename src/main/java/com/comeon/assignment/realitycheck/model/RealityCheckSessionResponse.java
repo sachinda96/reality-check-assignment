@@ -15,4 +15,15 @@ public class RealityCheckSessionResponse {
 
     @Schema(description = "Acknowledgment timestamp formatted in the player's timezone.", example = "6 July 26 14:35")
     private String acknowledgedAtFormatted;
+
+    public static RealityCheckSessionResponse from(RealityCheckSession session, String timezone) {
+        String formattedAcknowledgedAt = null;
+        if (session != null && session.getAcknowledgedAt() != null && timezone != null) {
+            formattedAcknowledgedAt = java.time.format.DateTimeFormatter
+                    .ofPattern("d MMMM yy HH:mm")
+                    .withZone(java.time.ZoneId.of(timezone))
+                    .format(session.getAcknowledgedAt());
+        }
+        return new RealityCheckSessionResponse(session, formattedAcknowledgedAt);
+    }
 }

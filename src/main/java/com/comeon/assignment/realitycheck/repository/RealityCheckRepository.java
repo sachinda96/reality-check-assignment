@@ -8,7 +8,6 @@ import org.jdbi.v3.core.Handle;
 import org.springframework.stereotype.Repository;
 
 import java.sql.Timestamp;
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,23 +22,7 @@ public class RealityCheckRepository {
             return handle.createQuery("SELECT * FROM reality_check_session WHERE player_id = :playerId AND status = :status")
                     .bind("playerId", playerId)
                     .bind("status", status)
-                    .map((rs, ctx) -> {
-                        RealityCheckSession s = new RealityCheckSession();
-                        s.setId(rs.getLong("id"));
-                        s.setPlayerId(rs.getLong("player_id"));
-                        s.setFranchiseId(rs.getLong("franchise_id"));
-                        s.setStatus(rs.getString("status"));
-                        s.setIntervalMinutes(rs.getInt("interval_minutes"));
-                        s.setStartedAt(rs.getLong("started_at"));
-                        s.setLastPromptAt(rs.getLong("last_prompt_at"));
-                        s.setElapsedSeconds(rs.getLong("elapsed_seconds"));
-                        s.setNetAmountMinor(rs.getLong("net_amount_minor"));
-                        s.setAcknowledged(rs.getBoolean("acknowledged"));
-                        Timestamp acknowledgedAtTimestamp = rs.getTimestamp("acknowledged_at");
-                        s.setAcknowledgedAt(acknowledgedAtTimestamp == null ? null : acknowledgedAtTimestamp.toInstant());
-                        s.setNextCheckAt(rs.getLong("next_check_at"));
-                        return s;
-                    })
+                    .map((rs, ctx) -> mapSession(rs))
                     .findOne();
         }
     }
@@ -52,43 +35,43 @@ public class RealityCheckRepository {
         }
     }
 
-    public void insertSession(RealityCheckSession s) {
+    public void insertSession(RealityCheckSession session) {
         try (Handle handle = jdbi.open()) {
             handle.createUpdate("INSERT INTO reality_check_session " +
                             "(player_id, franchise_id, status, interval_minutes, started_at, last_prompt_at, " +
                             " elapsed_seconds, net_amount_minor, acknowledged, acknowledged_at, next_check_at) " +
                             "VALUES (:playerId, :franchiseId, :status, :intervalMinutes, :startedAt, :lastPromptAt, " +
                             " :elapsedSeconds, :netAmountMinor, :acknowledged, :acknowledgedAt, :nextCheckAt)")
-                    .bind("playerId", s.getPlayerId())
-                    .bind("franchiseId", s.getFranchiseId())
-                    .bind("status", s.getStatus())
-                    .bind("intervalMinutes", s.getIntervalMinutes())
-                    .bind("startedAt", s.getStartedAt())
-                    .bind("lastPromptAt", s.getLastPromptAt())
-                    .bind("elapsedSeconds", s.getElapsedSeconds())
-                    .bind("netAmountMinor", s.getNetAmountMinor())
-                    .bind("acknowledged", s.isAcknowledged())
-                    .bind("acknowledgedAt", s.getAcknowledgedAt() == null ? null : Timestamp.from(s.getAcknowledgedAt()))
-                    .bind("nextCheckAt", s.getNextCheckAt())
+                    .bind("playerId", session.getPlayerId())
+                    .bind("franchiseId", session.getFranchiseId())
+                    .bind("status", session.getStatus())
+                    .bind("intervalMinutes", session.getIntervalMinutes())
+                    .bind("startedAt", session.getStartedAt())
+                    .bind("lastPromptAt", session.getLastPromptAt())
+                    .bind("elapsedSeconds", session.getElapsedSeconds())
+                    .bind("netAmountMinor", session.getNetAmountMinor())
+                    .bind("acknowledged", session.isAcknowledged())
+                    .bind("acknowledgedAt", session.getAcknowledgedAt() == null ? null : Timestamp.from(session.getAcknowledgedAt()))
+                    .bind("nextCheckAt", session.getNextCheckAt())
                     .execute();
         }
     }
 
-    public void updateSession(RealityCheckSession s) {
+    public void updateSession(RealityCheckSession session) {
         try (Handle handle = jdbi.open()) {
             handle.createUpdate("UPDATE reality_check_session SET status = :status, interval_minutes = :intervalMinutes, " +
                             "last_prompt_at = :lastPromptAt, elapsed_seconds = :elapsedSeconds, " +
                             "net_amount_minor = :netAmountMinor, acknowledged = :acknowledged, acknowledged_at = :acknowledgedAt, next_check_at = :nextCheckAt " +
                             "WHERE id = :id")
-                    .bind("status", s.getStatus())
-                    .bind("intervalMinutes", s.getIntervalMinutes())
-                    .bind("lastPromptAt", s.getLastPromptAt())
-                    .bind("elapsedSeconds", s.getElapsedSeconds())
-                    .bind("netAmountMinor", s.getNetAmountMinor())
-                    .bind("acknowledged", s.isAcknowledged())
-                    .bind("acknowledgedAt", s.getAcknowledgedAt() == null ? null : Timestamp.from(s.getAcknowledgedAt()))
-                    .bind("nextCheckAt", s.getNextCheckAt())
-                    .bind("id", s.getId())
+                    .bind("status", session.getStatus())
+                    .bind("intervalMinutes", session.getIntervalMinutes())
+                    .bind("lastPromptAt", session.getLastPromptAt())
+                    .bind("elapsedSeconds", session.getElapsedSeconds())
+                    .bind("netAmountMinor", session.getNetAmountMinor())
+                    .bind("acknowledged", session.isAcknowledged())
+                    .bind("acknowledgedAt", session.getAcknowledgedAt() == null ? null : Timestamp.from(session.getAcknowledgedAt()))
+                    .bind("nextCheckAt", session.getNextCheckAt())
+                    .bind("id", session.getId())
                     .execute();
         }
     }
@@ -97,44 +80,68 @@ public class RealityCheckRepository {
         try (Handle handle = jdbi.open()) {
             return handle.createQuery("SELECT * FROM player WHERE id = :playerId")
                     .bind("playerId", playerId)
-                    .map((rs, ctx) -> {
-                        PlayerRecord p = new PlayerRecord();
-                        p.id = rs.getLong("id");
-                        p.franchiseId = rs.getLong("franchise_id");
-                        p.username = rs.getString("username");
-                        p.email = rs.getString("email");
-                        p.firstName = rs.getString("first_name");
-                        p.lastName = rs.getString("last_name");
-                        p.gender = rs.getString("gender");
-                        p.birthDate = rs.getDate("birth_date") == null ? null : rs.getDate("birth_date").toLocalDate();
-                        p.country = rs.getString("country");
-                        p.city = rs.getString("city");
-                        p.address = rs.getString("address");
-                        p.postalCode = rs.getString("postal_code");
-                        p.phone = rs.getString("phone");
-                        p.currency = rs.getString("currency");
-                        p.language = rs.getString("language");
-                        p.timezone = rs.getString("timezone");
-                        p.registeredAt = rs.getString("registered_at");
-                        p.lastLoginAt = rs.getString("last_login_at");
-                        p.kycStatus = rs.getString("kyc_status");
-                        p.vipLevel = rs.getInt("vip_level");
-                        p.marketingOptIn = rs.getBoolean("marketing_opt_in");
-                        p.selfExcluded = rs.getBoolean("self_excluded");
-                        p.depositLimitMinor = rs.getLong("deposit_limit_minor");
-                        p.balanceMinor = rs.getLong("balance_minor");
-                        p.bonusBalanceMinor = rs.getLong("bonus_balance_minor");
-                        p.loyaltyPoints = rs.getLong("loyalty_points");
-                        p.affiliateId = rs.getString("affiliate_id");
-                        p.referralCode = rs.getString("referral_code");
-                        p.riskScore = rs.getInt("risk_score");
-                        p.accountStatus = rs.getString("account_status");
-                        p.createdAt = rs.getString("created_at");
-                        p.updatedAt = rs.getString("updated_at");
-                        return p;
-                    })
+                    .map((rs, ctx) -> mapPlayer(rs))
                     .findOne()
                     .orElse(null);
         }
+    }
+
+    private RealityCheckSession mapSession(org.jdbi.v3.core.statement.StatementContext rs) {
+        throw new UnsupportedOperationException("Use mapSession with ResultSet");
+    }
+
+    private RealityCheckSession mapSession(java.sql.ResultSet rs) throws java.sql.SQLException {
+        RealityCheckSession session = new RealityCheckSession();
+        session.setId(rs.getLong("id"));
+        session.setPlayerId(rs.getLong("player_id"));
+        session.setFranchiseId(rs.getLong("franchise_id"));
+        session.setStatus(rs.getString("status"));
+        session.setIntervalMinutes(rs.getInt("interval_minutes"));
+        session.setStartedAt(rs.getLong("started_at"));
+        session.setLastPromptAt(rs.getLong("last_prompt_at"));
+        session.setElapsedSeconds(rs.getLong("elapsed_seconds"));
+        session.setNetAmountMinor(rs.getLong("net_amount_minor"));
+        session.setAcknowledged(rs.getBoolean("acknowledged"));
+        java.sql.Timestamp acknowledgedAtTimestamp = rs.getTimestamp("acknowledged_at");
+        session.setAcknowledgedAt(acknowledgedAtTimestamp == null ? null : acknowledgedAtTimestamp.toInstant());
+        session.setNextCheckAt(rs.getLong("next_check_at"));
+        return session;
+    }
+
+    private PlayerRecord mapPlayer(java.sql.ResultSet rs) throws java.sql.SQLException {
+        PlayerRecord player = new PlayerRecord();
+        player.id = rs.getLong("id");
+        player.franchiseId = rs.getLong("franchise_id");
+        player.username = rs.getString("username");
+        player.email = rs.getString("email");
+        player.firstName = rs.getString("first_name");
+        player.lastName = rs.getString("last_name");
+        player.gender = rs.getString("gender");
+        player.birthDate = rs.getDate("birth_date") == null ? null : rs.getDate("birth_date").toLocalDate();
+        player.country = rs.getString("country");
+        player.city = rs.getString("city");
+        player.address = rs.getString("address");
+        player.postalCode = rs.getString("postal_code");
+        player.phone = rs.getString("phone");
+        player.currency = rs.getString("currency");
+        player.language = rs.getString("language");
+        player.timezone = rs.getString("timezone");
+        player.registeredAt = rs.getString("registered_at");
+        player.lastLoginAt = rs.getString("last_login_at");
+        player.kycStatus = rs.getString("kyc_status");
+        player.vipLevel = rs.getInt("vip_level");
+        player.marketingOptIn = rs.getBoolean("marketing_opt_in");
+        player.selfExcluded = rs.getBoolean("self_excluded");
+        player.depositLimitMinor = rs.getLong("deposit_limit_minor");
+        player.balanceMinor = rs.getLong("balance_minor");
+        player.bonusBalanceMinor = rs.getLong("bonus_balance_minor");
+        player.loyaltyPoints = rs.getLong("loyalty_points");
+        player.affiliateId = rs.getString("affiliate_id");
+        player.referralCode = rs.getString("referral_code");
+        player.riskScore = rs.getInt("risk_score");
+        player.accountStatus = rs.getString("account_status");
+        player.createdAt = rs.getString("created_at");
+        player.updatedAt = rs.getString("updated_at");
+        return player;
     }
 }
