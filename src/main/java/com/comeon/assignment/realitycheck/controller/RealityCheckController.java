@@ -3,6 +3,7 @@ package com.comeon.assignment.realitycheck.controller;
 import com.comeon.assignment.realitycheck.exception.RealityCheckException;
 import com.comeon.assignment.realitycheck.model.PlayerRecord;
 import com.comeon.assignment.realitycheck.model.RealityCheckSession;
+import com.comeon.assignment.realitycheck.model.RealityCheckSessionResponse;
 import com.comeon.assignment.realitycheck.model.RestResponse;
 import com.comeon.assignment.realitycheck.service.RealityCheckService;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,8 @@ import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 
 @RestController
 @Slf4j
@@ -74,9 +77,19 @@ public class RealityCheckController {
     public RestResponse acknowledge(@PathVariable long playerId) {
         try {
             RealityCheckSession s = service.acknowledge(playerId);
-            return new RestResponse(s);
+            PlayerRecord p = service.findPlayer(playerId);
+            String formattedAcknowledgedAt = formatAcknowledgedAt(s.getAcknowledgedAt(), p != null ? p.timezone : null);
+            return new RestResponse(new RealityCheckSessionResponse(s, formattedAcknowledgedAt));
         } catch (RealityCheckException e) {
             return new RestResponse(e.getMessage(), e);
         }
+    }
+
+    private String formatAcknowledgedAt(Instant acknowledgedAt, String timezone) {
+        if (acknowledgedAt == null || timezone == null) {
+            return null;
+        }
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("d MMMM yy HH:mm");
+        return formatter.withZone(ZoneId.of(timezone)).format(acknowledgedAt);
     }
 }
